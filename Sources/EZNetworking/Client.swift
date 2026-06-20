@@ -234,19 +234,19 @@ public final class Client: NetworkService, @unchecked Sendable {
     /// - Returns: The decoded response object of the associated type `T.Response`.
     /// - Throws: An error if the data cannot be fetched or decoded.
     
-    public func fetchData<T: APIRequest>(from request: T) async throws -> T.Response {
+    public nonisolated(nonsending) func fetchData<T: APIRequest>(from request: T) async throws -> T.Response {
         let data = try await downloadData(for: request)
         Logger.networking.debug("Data received: \(data.count) bytes")
         return try decode(data)
     }
 
-    public func fetchData<R: Decodable>(from request: GenericAPIRequest<R>) async throws -> R {
+    public nonisolated(nonsending) func fetchData<R: Decodable>(from request: GenericAPIRequest<R>) async throws -> R {
         let data = try await downloadData(for: request)
         Logger.networking.debug("Data received: \(data.count) bytes")
         return try decode(data)
     }
 
-    public func fetch<Response: Decodable>(
+    public nonisolated(nonsending) func fetch<Response: Decodable>(
         _ responseType: Response.Type = Response.self,
         baseURL: String? = nil,
         path: String,
@@ -269,7 +269,7 @@ public final class Client: NetworkService, @unchecked Sendable {
         return try await fetchData(from: request)
     }
 
-    public func fetch<Response: Decodable, Body: Encodable>(
+    public nonisolated(nonsending) func fetch<Response: Decodable, Body: Encodable>(
         _ responseType: Response.Type = Response.self,
         baseURL: String? = nil,
         path: String,
@@ -294,11 +294,11 @@ public final class Client: NetworkService, @unchecked Sendable {
         return try await fetchData(from: request)
     }
 
-    public func data<T: APIRequest>(from request: T) async throws -> Data {
+    public nonisolated(nonsending) func data<T: APIRequest>(from request: T) async throws -> Data {
         try await downloadData(for: request)
     }
 
-    public func data(
+    public nonisolated(nonsending) func data(
         baseURL: String? = nil,
         path: String,
         queryItems: [URLQueryItem]? = nil,
@@ -320,7 +320,7 @@ public final class Client: NetworkService, @unchecked Sendable {
         return try await data(from: request)
     }
 
-    public func data<Body: Encodable>(
+    public nonisolated(nonsending) func data<Body: Encodable>(
         baseURL: String? = nil,
         path: String,
         queryItems: [URLQueryItem]? = nil,
@@ -344,7 +344,7 @@ public final class Client: NetworkService, @unchecked Sendable {
         return try await data(from: request)
     }
 
-    public func clearCache() async {
+    public nonisolated(nonsending) func clearCache() async {
         guard let responseCache else {
             return
         }
@@ -360,7 +360,7 @@ public final class Client: NetworkService, @unchecked Sendable {
     ///   - retryPolicy: The retry policy that controls attempt counts and delays.
     /// - Returns: The decoded response object of the associated type `T.Response`.
     /// - Throws: The last error encountered if all retry attempts fail.
-    public func fetchData<T: APIRequest>(
+    public nonisolated(nonsending) func fetchData<T: APIRequest>(
         from request: T,
         retryPolicy: RetryPolicy
     ) async throws -> T.Response {
