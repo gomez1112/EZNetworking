@@ -1,188 +1,197 @@
 # EZNetworking
 
-EZNetworking is a small Swift package for building HTTP clients without repeating `URLSession` boilerplate. It handles request construction, response validation, JSON decoding, raw data downloads, retries, in-memory caching, and middleware.
+EZNetworking is a small Swift package for making HTTP requests with less `URLSession` boilerplate. It focuses on the common app workflow: build a request, validate the response, decode JSON, handle errors, and keep the code easy to test.
+
+Use it when you want a lightweight networking layer instead of a large framework.
 
 ## Features
 
-- Simple `Client(baseURL:)` setup for API services.
-- Direct JSON helpers with `client.fetch(path:)`.
-- Raw byte helpers with `client.data(path:)` for images, files, and empty responses.
-- `Decodable` response models with no required `Sendable`, `Codable`, `nonisolated`, or `@preconcurrency` app-side workarounds.
-- Encodable request bodies with optional custom `JSONEncoder`.
-- Typed `APIError` failures for invalid URLs, HTTP status codes, decoding, encoding, and network errors.
-- Optional retry policies with exponential backoff and jitter.
+- `Client(baseURL:)` setup for API-backed apps.
+- One-line JSON requests with `client.fetch(path:)`.
+- Raw data requests with `client.data(path:)` for images, files, and empty responses.
+- `Decodable` response models.
+- `Encodable` request bodies with optional custom `JSONEncoder`.
+- Typed `APIError` values for invalid URLs, HTTP failures, decoding, encoding, and network failures.
+- Retry policies with exponential backoff and jitter.
 - Optional in-memory response caching with TTL.
-- Middleware for auth, signing, request adaptation, response preprocessing, analytics, and envelope unwrapping.
-- Testable networking through `HTTPDownloader`.
+- Middleware for auth, signing, request adaptation, analytics, and response preprocessing.
+- Testable networking through the `HTTPDownloader` protocol.
+- Swift 6.2 concurrency support with caller-inherited isolation for async APIs.
+
+## Requirements
+
+- Swift 6.2+
+- iOS 15+
+- macOS 12+
 
 ## Installation
 
-Add EZNetworking with Swift Package Manager:
+Add the package in Xcode:
+
+1. Select your project.
+2. Open the Package Dependencies tab.
+3. Select `+`.
+4. Enter:
+
+```text
+https://github.com/gomez1112/EZNetworking.git
+```
+
+For Swift Package Manager, add it to `Package.swift`:
 
 ```swift
 dependencies: [
-    .package(url: "https://github.com/yourusername/EZNetworking.git", from: "1.5.1")
+    .package(url: "https://github.com/gomez1112/EZNetworking.git", from: "1.5.1")
 ]
 ```
 
-Then add `EZNetworking` to your target dependencies.
+Then add `EZNetworking` to your target dependencies:
+
+```swift
+.target(
+    name: "YourApp",
+    dependencies: [
+        "EZNetworking"
+    ]
+)
+```
 
 ## Quick Start
 
+Import the package:
+
 ```swift
-import Foundation
 import EZNetworking
-
-struct Habit: Decodable {
-    let name: String
-    let category: Category
-    let info: String
-}
-
-struct Category: Decodable {
-    let name: String
-    let color: HSBColor
-}
-
-struct HSBColor: Decodable {
-    let h: Double
-    let s: Double
-    let b: Double
-}
-
-let client = try Client(baseURL: "http://localhost:8080")
-
-let habits: [Habit] = try await client.fetch(path: "habits")
 ```
 
-Your response models only need to be `Decodable`.
-
-## A Complete Service Example
+Create a model that matches the JSON returned by your API:
 
 ```swift
-import Foundation
-import EZNetworking
-
-final class HabitService {
-    private let client: Client
-
-    init(client: Client) {
-        self.client = client
-    }
-
-    func fetchHabits() async throws -> ActivityDictionary {
-        try await client.fetch(path: HabitEndpoint.habits.path)
-    }
-
-    func fetchUsers() async throws -> UserDictionary {
-        try await client.fetch(path: HabitEndpoint.users.path)
-    }
-
-    func fetchImageData(named imageName: String) async throws -> Data {
-        try await client.data(path: HabitEndpoint.images(imageName).path, headers: nil)
-    }
-
-    func fetchUserStats(ids: [String]? = nil) async throws -> UserHabitDataList {
-        try await client.fetch(
-            path: HabitEndpoint.userStats.path,
-            queryItems: .commaSeparated(name: "ids", values: ids)
-        )
-    }
-
-    func fetchHabitStats(names: [String]? = nil) async throws -> HabitUserDataList {
-        try await client.fetch(
-            path: HabitEndpoint.habitStats.path,
-            queryItems: .commaSeparated(name: "names", values: names)
-        )
-    }
-
-    func fetchCombinedStats() async throws -> CombinedStatisticsResponse {
-        try await client.fetch(path: HabitEndpoint.combinedStats.path)
-    }
-
-    func fetchLeadingStats(for userID: String) async throws -> UserHabitData {
-        try await client.fetch(path: HabitEndpoint.userLeadingStats(userID).path)
-    }
-
-    func logHabit(userID: String, habitName: String, timestamp: Date = Date()) async throws {
-        let encoder = JSONEncoder()
-        encoder.dateEncodingStrategy = .iso8601
-
-        _ = try await client.data(
-            path: HabitEndpoint.loggedHabit.path,
-            body: LoggedHabit(userID: userID, habitName: habitName, timestamp: timestamp),
-            bodyEncoder: encoder
-        )
-    }
-}
-
-enum HabitEndpoint {
-    case users
-    case habits
-    case images(String)
-    case userStats
-    case habitStats
-    case combinedStats
-    case userLeadingStats(String)
-    case loggedHabit
-
-    var path: String {
-        switch self {
-        case .users:
-            "users"
-        case .habits:
-            "habits"
-        case .images(let imageName):
-            "images/\(imageName)"
-        case .userStats:
-            "userStats"
-        case .habitStats:
-            "habitStats"
-        case .combinedStats:
-            "combinedStats"
-        case .userLeadingStats(let userID):
-            "userLeadingStats/\(userID)"
-        case .loggedHabit:
-            "loggedhabit"
-        }
-    }
+struct User: Decodable {
+    let id: Int
+    let name: String
+    let email: String
 }
 ```
 
-Usage:
+Create a client and fetch data:
 
 ```swift
-do {
-    let client = try Client(baseURL: "http://localhost:8080")
-    let service = HabitService(client: client)
-    let habits = try await service.fetchHabits()
-    print(habits)
-} catch {
-    print(error.localizedDescription)
-}
+let client = try Client(baseURL: "https://api.example.com")
+
+let users: [User] = try await client.fetch(path: "users")
 ```
 
-## Client Setup
+That request downloads `https://api.example.com/users`, validates the HTTP response, and decodes the JSON into `[User]`.
 
-Use a throwing string initializer when the base URL comes from configuration:
+## Basic Usage
+
+### Fetch JSON
+
+```swift
+let user: User = try await client.fetch(path: "users/123")
+```
+
+### Add Query Items
+
+```swift
+let users: [User] = try await client.fetch(
+    path: "users",
+    queryItems: [
+        URLQueryItem(name: "page", value: "1"),
+        URLQueryItem(name: "limit", value: "20")
+    ]
+)
+```
+
+For comma-separated filters:
+
+```swift
+let users: [User] = try await client.fetch(
+    path: "users",
+    queryItems: .commaSeparated(name: "ids", values: ["1", "2", "3"])
+)
+```
+
+### Add Headers
+
+```swift
+let profile: User = try await client.fetch(
+    path: "me",
+    headers: [
+        "Authorization": "Bearer \(token)"
+    ]
+)
+```
+
+### Send JSON
+
+```swift
+struct CreateUserRequest: Encodable {
+    let name: String
+    let email: String
+}
+
+struct CreateUserResponse: Decodable {
+    let id: Int
+    let name: String
+    let email: String
+}
+
+let createdUser: CreateUserResponse = try await client.fetch(
+    path: "users",
+    body: CreateUserRequest(
+        name: "Jane Doe",
+        email: "jane@example.com"
+    )
+)
+```
+
+Requests with an `Encodable` body default to `POST`.
+
+### Download Raw Data
+
+Use `data` when you do not want JSON decoding:
+
+```swift
+let imageData = try await client.data(
+    path: "images/avatar.png",
+    headers: nil
+)
+```
+
+Use it for uploads or mutations that return an empty response:
+
+```swift
+_ = try await client.data(
+    path: "events",
+    body: ["name": "app_opened"]
+)
+```
+
+## Client Configuration
+
+### Base URL
+
+Use a string when the URL comes from configuration:
 
 ```swift
 let client = try Client(baseURL: "https://api.example.com")
 ```
 
-Use the non-throwing `URL` initializer when a caller already gives you a validated URL:
+Use a `URL` when you already have a validated URL:
 
 ```swift
-func makeClient(baseURL: URL) -> Client {
-    Client(baseURL: baseURL)
-}
+let baseURL = URL(string: "https://api.example.com")!
+let client = Client(baseURL: baseURL)
 ```
 
-Customize decoding:
+### Custom Decoder
 
 ```swift
 let decoder = JSONDecoder()
 decoder.dateDecodingStrategy = .iso8601
+decoder.keyDecodingStrategy = .convertFromSnakeCase
 
 let client = try Client(
     baseURL: "https://api.example.com",
@@ -190,85 +199,31 @@ let client = try Client(
 )
 ```
 
-## Requests
-
-Fetch decoded JSON:
+### Custom Encoder Per Request
 
 ```swift
-let users: [User] = try await client.fetch(path: "users")
-```
+let encoder = JSONEncoder()
+encoder.dateEncodingStrategy = .iso8601
 
-Add query items:
-
-```swift
-let results: SearchResults = try await client.fetch(
-    path: "search",
-    queryItems: [
-        URLQueryItem(name: "query", value: "Swift"),
-        URLQueryItem(name: "limit", value: "10")
-    ]
-)
-```
-
-Add headers:
-
-```swift
-let profile: Profile = try await client.fetch(
-    path: "profile",
-    headers: ["Authorization": "Bearer \(token)"]
-)
-```
-
-Send an encodable body:
-
-```swift
-struct CreateHabitRequest: Encodable {
-    let name: String
-    let categoryID: String
-}
-
-struct CreateHabitResponse: Decodable {
-    let id: String
-    let name: String
-}
-
-let response: CreateHabitResponse = try await client.fetch(
-    path: "habits",
-    body: CreateHabitRequest(name: "Run", categoryID: "fitness")
-)
-```
-
-Download raw data:
-
-```swift
-let imageData = try await client.data(path: "images/avatar.png", headers: nil)
-```
-
-Send a request that does not need a decoded response:
-
-```swift
 _ = try await client.data(
-    path: "loggedhabit",
-    body: LoggedHabit(userID: userID, habitName: habitName, timestamp: Date())
+    path: "logs",
+    body: LogEvent(timestamp: Date(), message: "Started"),
+    bodyEncoder: encoder
 )
 ```
 
-## Manual Request Objects
-
-You can still build a `GenericAPIRequest` directly when that fits your architecture:
+### Timeout
 
 ```swift
-let request = try GenericAPIRequest<User>(
-    baseURL: "https://api.example.com",
-    path: "users/123"
+let user: User = try await client.fetch(
+    path: "users/123",
+    timeoutInterval: 10
 )
-
-let user = try await client.fetchData(from: request)
 ```
 
 ## Error Handling
 
-EZNetworking throws `APIError` for common failure modes:
+EZNetworking throws `APIError` for expected networking failures:
 
 ```swift
 do {
@@ -291,7 +246,108 @@ do {
 }
 ```
 
+## A Small Service Layer
+
+For app code, wrap `Client` in a service that knows your endpoints:
+
+```swift
+import EZNetworking
+import Foundation
+
+struct User: Decodable {
+    let id: Int
+    let name: String
+}
+
+struct NewUser: Encodable {
+    let name: String
+}
+
+final class UserService {
+    private let client: Client
+
+    init(client: Client) {
+        self.client = client
+    }
+
+    func users() async throws -> [User] {
+        try await client.fetch(path: UserEndpoint.users.path)
+    }
+
+    func user(id: Int) async throws -> User {
+        try await client.fetch(path: UserEndpoint.user(id).path)
+    }
+
+    func createUser(name: String) async throws -> User {
+        try await client.fetch(
+            path: UserEndpoint.users.path,
+            body: NewUser(name: name)
+        )
+    }
+}
+
+enum UserEndpoint {
+    case users
+    case user(Int)
+
+    var path: String {
+        switch self {
+        case .users:
+            "users"
+        case .user(let id):
+            "users/\(id)"
+        }
+    }
+}
+```
+
+Usage:
+
+```swift
+let client = try Client(baseURL: "https://api.example.com")
+let service = UserService(client: client)
+
+let users = try await service.users()
+```
+
+## Manual Request Objects
+
+If you prefer explicit request values, create a `GenericAPIRequest`:
+
+```swift
+let request = try GenericAPIRequest<User>(
+    baseURL: "https://api.example.com",
+    path: "users/123",
+    method: .get,
+    headers: ["Accept": "application/json"]
+)
+
+let user = try await client.fetchData(from: request)
+```
+
+You can also define your own `APIRequest` type:
+
+```swift
+struct GetUserRequest: APIRequest {
+    typealias Response = User
+
+    let userID: Int
+
+    var url: URL {
+        URL(string: "https://api.example.com/users/\(userID)")!
+    }
+
+    var queryItems: [URLQueryItem]? {
+        nil
+    }
+}
+
+let user = try await client.fetchData(from: GetUserRequest(userID: 123))
+```
+
 ## Retry
+
+Use `RetryPolicy` for transient failures:
 
 ```swift
 let retryPolicy = RetryPolicy(
@@ -303,10 +359,29 @@ let retryPolicy = RetryPolicy(
 )
 
 let request = try client.request(User.self, path: "users/123")
-let user = try await client.fetchData(from: request, retryPolicy: retryPolicy)
+let user = try await client.fetchData(
+    from: request,
+    retryPolicy: retryPolicy
+)
+```
+
+By default, retries are attempted for network errors, unknown errors, and HTTP 5xx responses. Invalid URLs, encoding failures, decoding failures, and HTTP 4xx responses are not retried.
+
+Customize retry behavior:
+
+```swift
+let retryPolicy = RetryPolicy { error in
+    if case APIError.httpStatusCodeFailed(let statusCode, _) = error {
+        return statusCode == 429 || (500...599).contains(statusCode)
+    }
+
+    return false
+}
 ```
 
 ## Caching
+
+Enable in-memory response caching with a time-to-live:
 
 ```swift
 let client = try Client(
@@ -315,10 +390,15 @@ let client = try Client(
 )
 
 let users: [User] = try await client.fetch(path: "users")
+```
+
+Clear the cache:
+
+```swift
 await client.clearCache()
 ```
 
-By default, requests with authentication-related headers bypass the cache. You can opt in to stable header fields when they should participate in cache identity:
+Requests with authentication-related headers bypass the cache by default. Include stable headers when they should be part of the cache key:
 
 ```swift
 let client = try Client(
@@ -330,9 +410,23 @@ let client = try Client(
 )
 ```
 
+If you intentionally want to cache authenticated requests, opt in:
+
+```swift
+let client = try Client(
+    baseURL: "https://api.example.com",
+    cachePolicy: .memory(ttl: 60),
+    cacheKeyConfiguration: CacheKeyConfiguration(
+        allowsCachingAuthenticatedRequests: true
+    )
+)
+```
+
 ## Middleware
 
-Middleware can adapt outbound requests and preprocess inbound responses.
+Middleware can modify outbound requests and preprocess inbound response data before decoding.
+
+### Authorization Header
 
 ```swift
 struct AuthorizationMiddleware: NetworkMiddleware {
@@ -344,24 +438,31 @@ struct AuthorizationMiddleware: NetworkMiddleware {
         return request
     }
 }
+```
 
-struct User: Codable {
-    let name: String
-    let age: Int
-}
+### Response Envelope
 
+Use response middleware when an API wraps useful data inside an envelope:
+
+```swift
 struct UserEnvelopeMiddleware: NetworkMiddleware {
-    struct Envelope: Decodable {
-        let payload: User
-    }
-
     func process(_ context: NetworkResponseContext) async throws -> NetworkResponseContext {
-        let envelope = try JSONDecoder().decode(Envelope.self, from: context.data)
-        let payloadData = try JSONEncoder().encode(envelope.payload)
+        let object = try JSONSerialization.jsonObject(with: context.data)
+        guard
+            let dictionary = object as? [String: Any],
+            let payload = dictionary["payload"],
+            JSONSerialization.isValidJSONObject(payload)
+        else {
+            return context
+        }
+
+        let payloadData = try JSONSerialization.data(withJSONObject: payload)
         return context.replacing(data: payloadData)
     }
 }
 ```
+
+Register middleware in order:
 
 ```swift
 let client = try Client(
@@ -378,9 +479,9 @@ let client = try Client(
 Inject an `HTTPDownloader` to test without real network calls:
 
 ```swift
+import EZNetworking
 import Foundation
 import Testing
-@testable import EZNetworking
 
 struct MockDownloader: HTTPDownloader {
     let data: Data
@@ -394,8 +495,9 @@ struct MockDownloader: HTTPDownloader {
 func clientFetchesUser() async throws {
     let data = Data("""
     {
+        "id": 123,
         "name": "Jane Doe",
-        "age": 28
+        "email": "jane@example.com"
     }
     """.utf8)
 
@@ -404,21 +506,95 @@ func clientFetchesUser() async throws {
         downloader: MockDownloader(data: data)
     )
 
-    let user: User = try await client.fetch(path: "user")
+    let user: User = try await client.fetch(path: "users/123")
 
+    #expect(user.id == 123)
     #expect(user.name == "Jane Doe")
-    #expect(user.age == 28)
 }
 ```
 
-## Requirements
+Use `HTTPResponseDownloader` when a test needs to inspect status codes or response metadata.
 
-- Swift 6.2 tools
-- iOS 15+
-- macOS 12+
+## Swift Concurrency Notes
 
-![Static Badge](https://img.shields.io/badge/platform-iOS%20%7C%20macOS-purple?style=flat&logo=swift&logoColor=purple)
+EZNetworking targets Swift 6.2 and enables `NonisolatedNonsendingByDefault`. Public async client APIs are marked `nonisolated(nonsending)`, so they inherit the caller's actor isolation instead of forcing every decoded model through a separate nonisolated context.
+
+For most app models, this is enough:
+
+```swift
+struct User: Decodable {
+    let id: Int
+    let name: String
+}
+```
+
+For models that move across concurrency domains, prefer value types that can also be `Sendable`:
+
+```swift
+struct User: Decodable, Sendable {
+    let id: Int
+    let name: String
+}
+```
+
+Avoid making your entire networking layer `@MainActor`. Keep UI updates on the main actor, but let networking and decoding stay in ordinary async code.
+
+## Common Patterns
+
+### SwiftUI View Model
+
+```swift
+@MainActor
+final class UsersViewModel: ObservableObject {
+    @Published private(set) var users: [User] = []
+    @Published private(set) var errorMessage: String?
+
+    private let service: UserService
+
+    init(service: UserService) {
+        self.service = service
+    }
+
+    func loadUsers() async {
+        do {
+            users = try await service.users()
+            errorMessage = nil
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+}
+```
+
+### Endpoint Enum
+
+```swift
+enum APIEndpoint {
+    case search(String)
+    case article(id: String)
+
+    var path: String {
+        switch self {
+        case .search:
+            "search"
+        case .article(let id):
+            "articles/\(id)"
+        }
+    }
+
+    var queryItems: [URLQueryItem]? {
+        switch self {
+        case .search(let text):
+            [URLQueryItem(name: "q", value: text)]
+        case .article:
+            nil
+        }
+    }
+}
+```
 
 ## Contributing
 
-Contributions are welcome. Open an issue or submit a pull request to help improve EZNetworking.
+Contributions are welcome. Open an issue or submit a pull request with a focused description of the change.
+
+![Static Badge](https://img.shields.io/badge/platform-iOS%20%7C%20macOS-purple?style=flat&logo=swift&logoColor=purple)
