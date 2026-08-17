@@ -13,7 +13,7 @@ import Foundation
 /// while making an API request, including invalid URLs, HTTP status code failures, decoding errors, and network issues.
 ///
 /// - Conforms To: `Error`, `LocalizedError`
-public enum APIError: Error, LocalizedError {
+public enum APIError: Error, LocalizedError, Sendable {
     case invalidBaseURL(String)
     /// The URL provided was invalid.
     ///
@@ -41,7 +41,7 @@ public enum APIError: Error, LocalizedError {
     ///
     /// This error occurs when there is a problem with the network connection, preventing the API request from completing.
     
-    case networkError
+    case networkError(URLError)
     /// An unknown error has occurred.
     ///
     /// This error is a catch-all for any errors that do not fit into the other defined cases.
@@ -65,10 +65,34 @@ public enum APIError: Error, LocalizedError {
                 return "Failed to decode the response: \(underlyingError)."
             case .encodingError(let underlyingError):
                 return "Failed to encode the request body: \(underlyingError)."
-            case .networkError:
-                return "There was a network error."
+            case .networkError(let error):
+                return "There was a network error: \(error.localizedDescription)."
             case .unknownError:
                 return "An unknown error has occurred."
+        }
+    }
+}
+
+
+public extension APIError {
+    /// Returns whether two API errors represent the same failure category and underlying error code.
+    func matches(_ other: APIError) -> Bool {
+        switch (self, other) {
+        case (.invalidBaseURL(let lhs), .invalidBaseURL(let rhs)):
+            lhs == rhs
+        case (.invalidURL, .invalidURL), (.unknownError, .unknownError):
+            true
+        case (.httpStatusCodeFailed(let lhs, _), .httpStatusCodeFailed(let rhs, _)):
+            lhs == rhs
+        case (.networkError(let lhs), .networkError(let rhs)):
+            lhs.errorCode == rhs.errorCode
+        case (.decodingError(let lhs), .decodingError(let rhs)),
+             (.encodingError(let lhs), .encodingError(let rhs)):
+            let lhs = lhs as NSError
+            let rhs = rhs as NSError
+            return lhs.domain == rhs.domain && lhs.code == rhs.code
+        default:
+            false
         }
     }
 }

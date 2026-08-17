@@ -1,0 +1,42 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  swift:
+    name: SwiftPM
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: swift build -Xswiftc -warnings-as-errors
+      - name: Test
+        run: swift test -Xswiftc -warnings-as-errors
+
+  destinations:
+    name: ${{ matrix.name }}
+    runs-on: macos-26
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: macOS
+            destination: platform=macOS
+          - name: iOS
+            destination: platform=iOS Simulator,name=iPhone 17
+          - name: tvOS
+            destination: platform=tvOS Simulator,name=Apple TV
+          - name: watchOS
+            destination: platform=watchOS Simulator,name=Apple Watch Series 11 (46mm)
+          - name: visionOS
+            destination: platform=visionOS Simulator,name=Apple Vision Pro
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and test
+        run: >-
+          xcodebuild test
+          -scheme EZNetworking-Package
+          -destination '${{ matrix.destination }}'
+          SWIFT_TREAT_WARNINGS_AS_ERRORS=YES

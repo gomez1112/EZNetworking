@@ -466,6 +466,65 @@ struct ClientTests {
     }
 }
 
+actor FailingCountingDownloader: HTTPDownloader {
+    private var calls = 0
+    let error: Error
+
+    init(error: Error) { self.error = error }
+
+    func httpData(from request: URLRequest) async throws -> Data {
+        calls += 1
+        throw error
+    }
+
+    func count() -> Int { calls }
+}
+
+@Suite("Cancellation and Retry Tests")
+struct CancellationAndRetryTests {
+    @Test("Cancellation propagates without retry")
+    func cancellationDoesNotRetry() async throws {
+        let downloader = FailingCountingDownloader(error: CancellationError())
+        let client = Client(downloader: downloader)
+        let request = try GenericAPIRequest<TestUser>(baseURL: "https://example.com", path: "user")
+        do {
+            _ = try await client.fetchData(from: request, retryPolicy: RetryPolicy(maximumAttempts: 3, initialDelay: 0))
+            Issue.record("Expected cancellation")
+        } catch is CancellationError {}
+        #expect(await downloader.count() == 1)
+    }
+
+    @Test("Transient errors stop at maximum attempts")
+    func transientErrorMaximumAttempts() async throws {
+        let downloader = FailingCountingDownloader(error: APIError.networkError(URLError(.timedOut)))
+        let client = Client(downloader: downloader)
+        let request = try GenericAPIRequest<TestUser>(baseURL: "https://example.com", path: "user")
+        await #expect(throws: APIError.self) {
+            try await client.fetchData(from: request, retryPolicy: RetryPolicy(maximumAttempts: 3, initialDelay: 0))
+        }
+        #expect(await downloader.count() == 3)
+    }
+
+    @Test("Permanent network errors are attempted once")
+    func permanentErrorAttemptsOnce() async throws {
+        let downloader = FailingCountingDownloader(error: APIError.networkError(URLError(.badURL)))
+        let client = Client(downloader: downloader)
+        let request = try GenericAPIRequest<TestUser>(baseURL: "https://example.com", path: "user")
+        await #expect(throws: APIError.self) {
+            try await client.fetchData(from: request, retryPolicy: RetryPolicy(maximumAttempts: 3, initialDelay: 0))
+        }
+        #expect(await downloader.count() == 1)
+    }
+
+    @Test("Fractional jitter remains bounded")
+    func jitterBounds() {
+        let policy = RetryPolicy(initialDelay: 10, maximumDelay: 10, jitter: .fractional(0.2))
+        for _ in 0..<1_000 {
+            #expect((8...12).contains(policy.delay(afterAttempt: 1)))
+        }
+    }
+}
+
 @Suite("APIError Tests")
 struct APIErrorTests {
     @Test("Error descriptions are user friendly")
@@ -478,7 +537,7 @@ struct APIErrorTests {
         let decoding = APIError.decodingError(underlyingError: NSError(domain: "Test", code: 1))
         #expect(decoding.errorDescription?.contains("Failed to decode the response") == true)
 
-        #expect(APIError.networkError.errorDescription == "There was a network error.")
+        #expect(APIError.networkError(URLError(.timedOut)).errorDescription ?.contains("There was a network error") == true)
         #expect(APIError.unknownError.errorDescription == "An unknown error has occurred.")
     }
 }
@@ -487,7 +546,7 @@ struct APIErrorTests {
 struct RetryPolicyTests {
     @Test("Default retry predicate matches expected errors")
     func testDefaultRetryPredicate() {
-        #expect(RetryPolicy.defaultRetryPredicate(APIError.networkError) == true)
+        #expect(RetryPolicy.defaultRetryPredicate(APIError.networkError(URLError(.timedOut))) == true)
         #expect(RetryPolicy.defaultRetryPredicate(APIError.httpStatusCodeFailed(statusCode: 500, description: "server")) == true)
         #expect(RetryPolicy.defaultRetryPredicate(APIError.httpStatusCodeFailed(statusCode: 404, description: "client")) == false)
         #expect(RetryPolicy.defaultRetryPredicate(APIError.invalidBaseURL("invalid")) == false)

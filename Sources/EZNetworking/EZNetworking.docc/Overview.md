@@ -14,6 +14,8 @@ Welcome to the EZNetworking Swift package documentation.
 
 EZNetworking is a lightweight networking library for Swift, providing simple and intuitive APIs for making network requests and handling responses.
 
+The package enables Swift's `NonisolatedNonsendingByDefault` mode for the library and its tests. Its async client methods inherit the caller's actor isolation rather than implicitly moving non-`Sendable` results to a different executor.
+
 ## Featured
 
 @Links(visualStyle: detailedGrid) {

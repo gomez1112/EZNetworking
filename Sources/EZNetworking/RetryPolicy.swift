@@ -65,8 +65,9 @@ public struct RetryPolicy: Sendable {
         }
 
         switch apiError {
-        case .networkError:
-            return true
+        case .networkError(let error):
+            return [.timedOut, .networkConnectionLost, .notConnectedToInternet, .dnsLookupFailed]
+                .contains(error.code)
         case .httpStatusCodeFailed(let statusCode, _):
             return (500...599).contains(statusCode)
         case .unknownError:

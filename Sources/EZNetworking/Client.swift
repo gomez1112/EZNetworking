@@ -234,19 +234,19 @@ public final class Client: NetworkService, @unchecked Sendable {
     /// - Returns: The decoded response object of the associated type `T.Response`.
     /// - Throws: An error if the data cannot be fetched or decoded.
     
-    public nonisolated(nonsending) func fetchData<T: APIRequest>(from request: T) async throws -> T.Response {
+    public func fetchData<T: APIRequest>(from request: T) async throws -> T.Response {
         let data = try await downloadData(for: request)
         Logger.networking.debug("Data received: \(data.count) bytes")
         return try decode(data)
     }
 
-    public nonisolated(nonsending) func fetchData<R: Decodable>(from request: GenericAPIRequest<R>) async throws -> R {
+    public func fetchData<R: Decodable>(from request: GenericAPIRequest<R>) async throws -> R {
         let data = try await downloadData(for: request)
         Logger.networking.debug("Data received: \(data.count) bytes")
         return try decode(data)
     }
 
-    public nonisolated(nonsending) func fetch<Response: Decodable>(
+    public func fetch<Response: Decodable>(
         _ responseType: Response.Type = Response.self,
         baseURL: String? = nil,
         path: String,
@@ -269,7 +269,7 @@ public final class Client: NetworkService, @unchecked Sendable {
         return try await fetchData(from: request)
     }
 
-    public nonisolated(nonsending) func fetch<Response: Decodable, Body: Encodable>(
+    public func fetch<Response: Decodable, Body: Encodable>(
         _ responseType: Response.Type = Response.self,
         baseURL: String? = nil,
         path: String,
@@ -294,11 +294,11 @@ public final class Client: NetworkService, @unchecked Sendable {
         return try await fetchData(from: request)
     }
 
-    public nonisolated(nonsending) func data<T: APIRequest>(from request: T) async throws -> Data {
+    public func data<T: APIRequest>(from request: T) async throws -> Data {
         try await downloadData(for: request)
     }
 
-    public nonisolated(nonsending) func data(
+    public func data(
         baseURL: String? = nil,
         path: String,
         queryItems: [URLQueryItem]? = nil,
@@ -320,7 +320,7 @@ public final class Client: NetworkService, @unchecked Sendable {
         return try await data(from: request)
     }
 
-    public nonisolated(nonsending) func data<Body: Encodable>(
+    public func data<Body: Encodable>(
         baseURL: String? = nil,
         path: String,
         queryItems: [URLQueryItem]? = nil,
@@ -344,7 +344,7 @@ public final class Client: NetworkService, @unchecked Sendable {
         return try await data(from: request)
     }
 
-    public nonisolated(nonsending) func clearCache() async {
+    public func clearCache() async {
         guard let responseCache else {
             return
         }
@@ -360,16 +360,20 @@ public final class Client: NetworkService, @unchecked Sendable {
     ///   - retryPolicy: The retry policy that controls attempt counts and delays.
     /// - Returns: The decoded response object of the associated type `T.Response`.
     /// - Throws: The last error encountered if all retry attempts fail.
-    public nonisolated(nonsending) func fetchData<T: APIRequest>(
+    public func fetchData<T: APIRequest>(
         from request: T,
         retryPolicy: RetryPolicy
     ) async throws -> T.Response {
         var attempt = 1
 
         while true {
+            try Task.checkCancellation()
             do {
                 return try await fetchData(from: request)
+            } catch is CancellationError {
+                throw CancellationError()
             } catch {
+                try Task.checkCancellation()
                 guard attempt < retryPolicy.maximumAttempts, retryPolicy.shouldRetry(error) else {
                     throw error
                 }
@@ -378,8 +382,8 @@ public final class Client: NetworkService, @unchecked Sendable {
                 Logger.networking.info(
                     "Retrying request (attempt \(attempt + 1) of \(retryPolicy.maximumAttempts)) after \(delay) due to error: \(error.localizedDescription, privacy: .public)"
                 )
-                let nanoseconds = UInt64(max(0, delay) * 1_000_000_000)
-                try await Task.sleep(nanoseconds: nanoseconds)
+                try await Task.sleep(for: .seconds(max(0, delay)))
+                try Task.checkCancellation()
                 attempt += 1
             }
         }

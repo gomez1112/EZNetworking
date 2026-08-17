@@ -27,9 +27,12 @@ extension URLSession: HTTPResponseDownloader {
         do {
             (responseData, response) = try await self.data(for: request)
         } catch is CancellationError {
-            throw APIError.networkError
-        } catch is URLError {
-            throw APIError.networkError
+            throw CancellationError()
+        } catch let error as URLError {
+            if error.code == .cancelled {
+                throw CancellationError()
+            }
+            throw APIError.networkError(error)
         } catch let error as APIError {
             throw error
         } catch {
@@ -37,7 +40,7 @@ extension URLSession: HTTPResponseDownloader {
         }
 
         // Ensure the response is an HTTP response
-        guard let httpResponse = response as? HTTPURLResponse else { throw APIError.networkError }
+        guard response is HTTPURLResponse else { throw APIError.networkError(URLError(.badServerResponse)) }
         // Check that the HTTP status code is within the success range (200...299)
         guard (200...299).contains(httpResponse.statusCode) else {
             throw APIError.httpStatusCodeFailed(statusCode: httpResponse.statusCode, description: HTTPURLResponse.localizedString(forStatusCode: httpResponse.statusCode))

@@ -5,7 +5,13 @@ import PackageDescription
 
 let package = Package(
     name: "EZNetworking",
-    platforms: [.iOS(.v15), .macOS(.v12)],
+    platforms: [
+        .iOS(.v15),
+        .macOS(.v12),
+        .tvOS(.v15),
+        .watchOS(.v8),
+        .visionOS(.v1)
+    ],
     products: [
         // Products define the executables and libraries a package produces, making them visible to other packages.
         .library(
@@ -22,7 +28,10 @@ let package = Package(
             ]),
         .testTarget(
             name: "EZNetworkingTests",
-            dependencies: ["EZNetworking"]
+            dependencies: ["EZNetworking"],
+            swiftSettings: [
+                .enableUpcomingFeature("NonisolatedNonsendingByDefault")
+            ]
         )
     ]
 )

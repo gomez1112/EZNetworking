@@ -23,6 +23,9 @@ Use it when you want a lightweight networking layer instead of a large framework
 - Swift 6.2+
 - iOS 15+
 - macOS 12+
+- tvOS 15+
+- watchOS 8+
+- visionOS 1+
 
 ## Installation
 
@@ -517,7 +520,7 @@ Use `HTTPResponseDownloader` when a test needs to inspect status codes or respon
 
 ## Swift Concurrency Notes
 
-EZNetworking targets Swift 6.2 and enables `NonisolatedNonsendingByDefault`. Public async client APIs are marked `nonisolated(nonsending)`, so they inherit the caller's actor isolation instead of forcing every decoded model through a separate nonisolated context.
+EZNetworking targets Swift 6.2 and enables `NonisolatedNonsendingByDefault` consistently for both the library and its tests. Public async client APIs therefore inherit the caller's actor isolation without redundant per-declaration annotations or forcing every decoded model through a separate nonisolated context.
 
 For most app models, this is enough:
 
@@ -597,4 +600,4 @@ enum APIEndpoint {
 
 Contributions are welcome. Open an issue or submit a pull request with a focused description of the change.
 
-![Static Badge](https://img.shields.io/badge/platform-iOS%20%7C%20macOS-purple?style=flat&logo=swift&logoColor=purple)
+![Static Badge](https://img.shields.io/badge/platform-iOS%20%7C%20macOS%20%7C%20tvOS%20%7C%20watchOS%20%7C%20visionOS-purple?style=flat&logo=swift&logoColor=purple)
